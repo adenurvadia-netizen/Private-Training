@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geoaccess | Private Training</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f8fbff; color: #002D5D; margin: 0; }
+        .step-label { font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; font-size: 10px; }
+        @media (min-width: 768px) { .step-label { font-size: 11px; } }
+        .step-circle { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 800; font-size: 12px; transition: 0.3s; }
+        @media (min-width: 768px) { .step-circle { width: 38px; height: 38px; font-size: 14px; } }
+        .step-active { background: #002D5D; color: white; box-shadow: 0 4px 15px rgba(0,45,93,0.2); }
+        .step-inactive { background: white; color: #cbd5e1; border: 2px solid #f1f5f9; }
+        .step-done { background: #10b981; color: white; }
+        .glass-card { background: white; border-radius: 2rem; border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 20px 40px -10px rgba(0,0,0,0.03); }
+        .geo-input { width: 100%; padding: 0.8rem 1rem; border-radius: 12px; border: 1px solid #edf2f7; background: #fcfdfe; outline: none; font-size: 14px; font-weight: 500; transition: 0.2s; }
+        .geo-input:focus { border-color: #002D5D; background: white; }
+        .btn-primary { background: #002D5D; color: white; padding: 1.1rem; border-radius: 14px; font-weight: 800; text-transform: uppercase; font-size: 13px; width: 100%; transition: 0.2s; cursor: pointer; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,45,93,0.1); }
+        .btn-back { font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; transition: 0.2s; background: none; border: none; cursor: pointer; }
+        .btn-back:hover { color: #002D5D; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; background: #fff; border: 1px solid #f1f5f9; padding: 10px; border-radius: 15px; }
+        .calendar-day { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; cursor: pointer; border-radius: 8px; }
+        .calendar-day.selected { background: #002D5D; color: white; }
+        .time-scroll-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 200px; overflow-y: auto; }
+        .time-slot { border: 1px solid #f1f5f9; padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; text-align: center; }
+        .time-slot:hover { background: #f0f7ff; border-color: #002D5D; }
+        .ticket-dash { border-top: 2px dashed #e2e8f0; position: relative; margin: 20px 0; }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState } = React;
+
+        const App = () => {
+            const [step, setStep] = useState(1);
+            const [namaInput, setNamaInput] = useState('');
+            const [emailInput, setEmailInput] = useState('');
+            const [topikInput, setTopikInput] = useState('');
+            const [softwareInput, setSoftwareInput] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [loadingMsg, setLoadingMsg] = useState('Sedang memproses...');
+            const [userData, setUserData] = useState(null);
+            const [error, setError] = useState('');
+            
+            const [selectedDate, setSelectedDate] = useState(null);
+            const [selectedDuration, setSelectedDuration] = useState(1);
+            const [bookedSchedules, setBookedSchedules] = useState([]);
+
+            const timeSlots = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "19:00", "20:00"];
+            const [currMonth, setCurrMonth] = useState(new Date().getMonth());
+            const [currYear, setCurrYear] = useState(new Date().getFullYear());
+            const daysInMonth = (m, y) => new Date(y, m + 1, 0).getDate();
+            const firstDayOfMonth = (m, y) => new Date(y, m, 1).getDay();
+            const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+            const handleCheck = () => {
+                if (!emailInput || !namaInput || !topikInput || !softwareInput) { 
+                    setError("Harap lengkapi semua data identitas."); return; 
+                }
+                setError('');
+                setLoading(true);
+                setLoadingMsg('Mencari data tutor...');
+                google.script.run.withSuccessHandler((res) => {
+                    setLoading(false);
+                    if (res) { setUserData(res); setStep(2); }
+                    else { setError("Data tidak ditemukan."); }
+                }).cekEmailRegistrasi(emailInput, namaInput);
+            };
+
+            const addSession = (time) => {
+                if (!selectedDate) { alert("Pilih tanggal di kalender!"); return; }
+                const isDuplicate = bookedSchedules.some(s => s.date === selectedDate && s.time === time);
+                if (!isDuplicate) setBookedSchedules([...bookedSchedules, { date: selectedDate, time, duration: selectedDuration }]);
+            };
+
+            const handleFinalSubmit = () => {
+                if (bookedSchedules.length === 0) {
+                    alert("Pilih minimal satu jadwal!"); return;
+                }
+                setLoading(true);
+                setLoadingMsg('Mendaftarkan jadwal ke Google Calendar. Mohon tunggu...');
+                const summary = bookedSchedules.map(s => `${s.date} @ ${s.time} (${s.duration} Jam)`).join(" | ");
+                
+                google.script.run.withSuccessHandler(() => { 
+                    setLoading(false); 
+                    setStep(4); 
+                }).prosesPendaftaran(
+                    userData.nama, 
+                    emailInput, 
+                    userData.tutor, 
+                    summary, 
+                    topikInput, 
+                    softwareInput
+                );
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col max-w-4xl mx-auto">
+                    <header className="px-6 py-8 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-[#002D5D] rounded-xl flex items-center justify-center text-white font-black italic shadow-lg text-lg">G</div>
+                            <div>
+                                <h1 className="text-sm font-black tracking-tight leading-none uppercase">Geoaccess Indonesia</h1>
+                                <p className="text-[10px] font-extrabold text-blue-500 uppercase tracking-[0.2em] mt-1">Private Training</p>
+                            </div>
+                        </div>
+                    </header>
+
+                    <nav className="flex items-center justify-center gap-2 md:gap-4 mb-8 px-4">
+                        {[1, 2, 3, 4].map(n => (
+                            <React.Fragment key={n}>
+                                <div className="flex flex-col items-center gap-2">
+                                    <div className={`step-circle ${step === n ? 'step-active' : step > n ? 'step-done' : 'step-inactive'}`}>{step > n ? '✓' : n}</div>
+                                    <span className={`step-label ${step >= n ? 'text-[#002D5D]' : 'text-slate-300'}`}>
+                                        {['Identitas', 'Tutor', 'Booking', 'Selesai'][n-1]}
+                                    </span>
+                                </div>
+                                {n < 4 && <div className={`h-[2px] flex-1 md:w-20 rounded-full ${step > n ? 'bg-emerald-400' : 'bg-slate-100'}`}></div>}
+                            </React.Fragment>
+                        ))}
+                    </nav>
+
+                    <main className="px-4 pb-12">
+                        <div className="glass-card p-8 md:p-14 relative overflow-hidden min-h-[400px]">
+                            {loading && (
+                                <div className="absolute inset-0 bg-white/90 z-50 flex flex-col items-center justify-center text-center px-6">
+                                    <div className="w-10 h-10 border-4 border-slate-100 border-t-[#002D5D] rounded-full animate-spin mb-4"></div>
+                                    <p className="text-[11px] font-black uppercase tracking-widest text-[#002D5D] animate-pulse">{loadingMsg}</p>
+                                </div>
+                            )}
+
+                            {step === 1 && (
+                                <div className="animate-fade-in text-center">
+                                    <h2 className="text-3xl font-black mb-2 tracking-tight">Selamat Datang 👋</h2>
+                                    <p className="text-slate-400 text-sm mb-10 font-medium italic">Silahkan isikan identitas Anda untuk melakukan booking jadwal.</p>
+                                    <div className="text-left space-y-4 max-w-md mx-auto">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Nama Lengkap</label>
+                                                <input type="text" value={namaInput} placeholder="Nama" className="geo-input mt-1" onChange={(e)=>setNamaInput(e.target.value)} />
+                                            </div>
+                                            <div>
+                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Email Pendaftaran</label>
+                                                <input type="email" value={emailInput} placeholder="Email" className="geo-input mt-1" onChange={(e)=>setEmailInput(e.target.value)} />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Software yang Digunakan</label>
+                                            <input type="text" value={softwareInput} placeholder="Contoh: QGIS, ArcGIS Pro" className="geo-input mt-1" onChange={(e)=>setSoftwareInput(e.target.value)} />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Topik Training</label>
+                                            <input type="text" value={topikInput} placeholder="Contoh: Analisis Hidrologi" className="geo-input mt-1" onChange={(e)=>setTopikInput(e.target.value)} />
+                                        </div>
+                                        {error && <p className="text-red-500 text-[11px] font-bold text-center">{error}</p>}
+                                        <button onClick={handleCheck} className="btn-primary mt-4">Cek Tutor Geoaccess →</button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {step === 2 && userData && (
+                                <div className="text-center animate-fade-in">
+                                    <h2 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-6">Tutor Pendamping</h2>
+                                    <div className="bg-slate-50 p-10 rounded-[2.5rem] mb-8 border border-slate-100 shadow-inner">
+                                        <div className="w-20 h-20 bg-[#002D5D] rounded-2xl mx-auto mb-4 flex items-center justify-center text-white text-3xl font-black shadow-lg uppercase">{userData.tutor[0]}</div>
+                                        <h3 className="text-2xl font-black text-[#002D5D]">{userData.tutor}</h3>
+                                        <p className="text-[10px] font-bold text-slate-400 mt-1 uppercase italic tracking-widest">Tutor Geoaccess Indonesia</p>
+                                    </div>
+                                    <div className="flex flex-col items-center gap-4">
+                                        <button onClick={()=>setStep(3)} className="btn-primary max-w-xs">Lanjut ke Jadwal →</button>
+                                        <button onClick={()=>setStep(1)} className="btn-back">← Kembali ke Identitas</button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {step === 3 && (
+                                <div className="animate-fade-in">
+                                    <h2 className="text-2xl font-black text-center mb-8 tracking-tight">Tentukan Jadwal Training</h2>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                        <div className="space-y-4">
+                                            <div className="flex items-center justify-between px-2">
+                                                <button onClick={()=>setCurrMonth(currMonth === 0 ? 11 : currMonth - 1)} className="font-bold">‹</button>
+                                                <span className="text-xs font-black uppercase tracking-widest">{monthNames[currMonth]} {currYear}</span>
+                                                <button onClick={()=>setCurrMonth(currMonth === 11 ? 0 : currMonth + 1)} className="font-bold">›</button>
+                                            </div>
+                                            <div className="calendar-grid">
+                                                {["M", "S", "S", "R", "K", "J", "S"].map(d => <div key={d} className="text-[9px] font-black text-slate-300 text-center pb-2">{d}</div>)}
+                                                {[...Array(firstDayOfMonth(currMonth, currYear))].map((_, i) => <div key={i}></div>)}
+                                                {[...Array(daysInMonth(currMonth, currYear))].map((_, i) => {
+                                                    const d = i + 1;
+                                                    const dateStr = `${currYear}-${String(currMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                                                    return <div key={i} onClick={()=>setSelectedDate(dateStr)} className={`calendar-day ${selectedDate === dateStr ? 'selected' : ''}`}>{d}</div>;
+                                                })}
+                                            </div>
+                                            <div className="flex gap-2">
+                                                {[1, 2, 3].map(h => (
+                                                    <button key={h} onClick={()=>setSelectedDuration(h)} className={`flex-1 py-3 rounded-xl font-black text-[10px] ${selectedDuration === h ? 'bg-[#002D5D] text-white' : 'bg-slate-50 text-slate-400'}`}>{h} JAM</button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 block text-center">Pilih Jam Mulai</label>
+                                            <div className="time-scroll-container">
+                                                {timeSlots.map(time => (
+                                                    <div key={time} onClick={()=>addSession(time)} className="time-slot">{time}</div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="mt-8 pt-8 border-t border-slate-100">
+                                        <div className="flex flex-wrap gap-2 mb-6 min-h-[40px]">
+                                            {bookedSchedules.length === 0 && <p className="text-[10px] font-bold text-slate-300 italic uppercase">Belum ada jadwal dipilih...</p>}
+                                            {bookedSchedules.map((s, i) => (
+                                                <div key={i} className="bg-blue-50 text-[#002D5D] px-3 py-2 rounded-lg text-[10px] font-black flex items-center gap-2 animate-fade-in">
+                                                    {s.date.split('-').reverse().join('/')} | {s.time} ({s.duration}h)
+                                                    <button onClick={()=>setBookedSchedules(bookedSchedules.filter((_, idx)=>idx!==i))} className="text-red-400 hover:text-red-600">×</button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className="flex flex-col items-center gap-4">
+                                            <button onClick={handleFinalSubmit} className="btn-primary">Konfirmasi Booking ✓</button>
+                                            <button onClick={()=>setStep(2)} className="btn-back">← Kembali ke Tutor</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {step === 4 && (
+                                <div className="animate-fade-in py-4 text-center">
+                                    <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6 text-2xl">✓</div>
+                                    <h2 className="text-xl font-black tracking-widest uppercase mb-6">Booking Berhasil!</h2>
+                                    <div className="bg-slate-50 rounded-[2.5rem] p-8 border border-slate-200 text-left max-w-sm mx-auto shadow-inner">
+                                        <p className="text-[9px] font-black text-slate-300 uppercase tracking-widest">Tiket Untuk</p>
+                                        <p className="text-xl font-black tracking-tight mb-4">{namaInput}</p>
+                                        <div className="ticket-dash"></div>
+                                        <div className="space-y-2">
+                                            <p className="text-[14px] font-bold text-[#002D5D]">💻 Software: <span className="font-normal text-slate-500">{softwareInput}</span></p>
+                                            <p className="text-[14px] font-bold text-[#002D5D]">📚 Topik: <span className="font-normal text-slate-500">{topikInput}</span></p>
+                                            <p className="text-[14px] font-bold text-[#002D5D]">👨‍🏫 Tutor: <span className="font-normal text-slate-500">{userData.tutor}</span></p>
+                                        </div>
+                                    </div>
+                                    <p className="mt-8 text-[12px] font-medium text-slate-400">Jadwal telah ditambahkan ke kalender Anda dan tutor.</p>
+                                    <button onClick={()=>window.location.reload()} className="mt-6 text-[13px] font-black text-slate-300 uppercase underline hover:text-[#002D5D]">Selesai & Keluar</button>
+                                </div>
+                            )}
+                        </div>
+                    </main>
+                    <footer className="py-8 text-center text-[10px] font-black text-slate-200 uppercase tracking-[0.5em]">© 2026 Geoaccess Indonesia</footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
